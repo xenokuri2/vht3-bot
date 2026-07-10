@@ -9,11 +9,22 @@ export const data = new SlashCommandBuilder()
     sc.setName('creategroup').setDescription('Create a new permission group')
       .addStringOption(o => o.setName('name').setDescription('Group name').setRequired(true)))
   .addSubcommand(sc =>
+    sc.setName('deletegroup').setDescription('Delete a group entirely')
+      .addStringOption(o => o.setName('name').setDescription('Group name').setRequired(true)))
+  .addSubcommand(sc =>
     sc.setName('addrole').setDescription('Add a role to a group')
       .addStringOption(o => o.setName('group').setDescription('Group name').setRequired(true))
       .addRoleOption(o => o.setName('role').setDescription('Role to add').setRequired(true)))
   .addSubcommand(sc =>
+    sc.setName('removerole').setDescription('Remove a role from a group')
+      .addStringOption(o => o.setName('group').setDescription('Group name').setRequired(true))
+      .addRoleOption(o => o.setName('role').setDescription('Role to remove').setRequired(true)))
+  .addSubcommand(sc =>
     sc.setName('grant').setDescription('Grant a command to a group')
+      .addStringOption(o => o.setName('group').setDescription('Group name').setRequired(true))
+      .addStringOption(o => o.setName('command').setDescription('Command name, e.g. logfight').setRequired(true)))
+  .addSubcommand(sc =>
+    sc.setName('revoke').setDescription('Revoke a command from a group')
       .addStringOption(o => o.setName('group').setDescription('Group name').setRequired(true))
       .addStringOption(o => o.setName('command').setDescription('Command name, e.g. logfight').setRequired(true)))
   .addSubcommand(sc =>
@@ -51,6 +62,26 @@ export async function execute(interaction) {
     return interaction.reply(`Added ${role} to group **${groupName}**.`);
   }
 
+  if (sub === 'deletegroup') {
+    const groupName = interaction.options.getString('name');
+    const result = await query('DELETE FROM groups WHERE guild_id = $1 AND group_name = $2', [guildId, groupName]);
+    if (result.rowCount === 0) {
+      return interaction.reply({ content: `No group named "${groupName}".`, ephemeral: true });
+    }
+    return interaction.reply(`Deleted group **${groupName}** and all its role/command grants.`);
+  }
+
+  if (sub === 'removerole') {
+    const groupName = interaction.options.getString('group');
+    const role = interaction.options.getRole('role');
+    const group = await query('SELECT group_id FROM groups WHERE guild_id = $1 AND group_name = $2', [guildId, groupName]);
+    if (group.rows.length === 0) {
+      return interaction.reply({ content: `No group named "${groupName}".`, ephemeral: true });
+    }
+    await query('DELETE FROM group_roles WHERE group_id = $1 AND role_id = $2', [group.rows[0].group_id, role.id]);
+    return interaction.reply(`Removed ${role} from group **${groupName}**.`);
+  }
+
   if (sub === 'grant') {
     const groupName = interaction.options.getString('group');
     const command = interaction.options.getString('command');
@@ -63,6 +94,17 @@ export async function execute(interaction) {
       [group.rows[0].group_id, command]
     );
     return interaction.reply(`Granted \`/${command}\` to group **${groupName}**.`);
+  }
+
+  if (sub === 'revoke') {
+    const groupName = interaction.options.getString('group');
+    const command = interaction.options.getString('command');
+    const group = await query('SELECT group_id FROM groups WHERE guild_id = $1 AND group_name = $2', [guildId, groupName]);
+    if (group.rows.length === 0) {
+      return interaction.reply({ content: `No group named "${groupName}".`, ephemeral: true });
+    }
+    await query('DELETE FROM group_permissions WHERE group_id = $1 AND command_name = $2', [group.rows[0].group_id, command]);
+    return interaction.reply(`Revoked \`/${command}\` from group **${groupName}**.`);
   }
 
   if (sub === 'list') {

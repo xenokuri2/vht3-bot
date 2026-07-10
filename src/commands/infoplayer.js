@@ -28,5 +28,19 @@ export async function execute(interaction) {
     return interaction.reply({ content: `No player found matching "${identifier}".`, ephemeral: true });
   }
 
-  await interaction.reply({ embeds: [buildPlayerEmbed(rows[0])] });
+  const player = rows[0];
+  const recentFights = await query(
+    `SELECT fight_id, testee_rounds, vht3_rounds, points
+     FROM fights WHERE vht3_discord_id = $1 ORDER BY created_at DESC LIMIT 5`,
+    [player.discord_id]
+  );
+
+  const fightList = recentFights.rows.length > 0
+    ? recentFights.rows.map(f => `\`${f.fight_id}\` — ${f.testee_rounds}-${f.vht3_rounds} (${f.points} pts)`).join('\n')
+    : 'No fights logged yet.';
+
+  await interaction.reply({
+    embeds: [buildPlayerEmbed(player)],
+    content: `**Recent fights** (IDs for \`/editfight\`/\`/removefight\`):\n${fightList}`
+  });
 }

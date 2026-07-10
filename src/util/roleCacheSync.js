@@ -8,11 +8,11 @@ async function cacheMember(member) {
     member.permissions.has(PermissionFlagsBits.Administrator);
 
   await query(
-    `INSERT INTO member_role_cache (guild_id, discord_id, role_ids, is_admin, updated_at)
-     VALUES ($1, $2, $3::jsonb, $4, now())
+    `INSERT INTO member_role_cache (guild_id, discord_id, role_ids, is_admin, discord_username, updated_at)
+     VALUES ($1, $2, $3::jsonb, $4, $5, now())
      ON CONFLICT (guild_id, discord_id)
-     DO UPDATE SET role_ids = $3::jsonb, is_admin = $4, updated_at = now()`,
-    [member.guild.id, member.id, JSON.stringify(roleIds), isAdmin]
+     DO UPDATE SET role_ids = $3::jsonb, is_admin = $4, discord_username = $5, updated_at = now()`,
+    [member.guild.id, member.id, JSON.stringify(roleIds), isAdmin, member.user.username]
   );
 }
 

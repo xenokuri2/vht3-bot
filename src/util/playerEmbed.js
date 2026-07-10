@@ -102,3 +102,13 @@ export async function removePlayerEmbed(client, discordId) {
     // already gone, ignore
   }
 }
+
+/** Best-effort hub refresh — silently does nothing if no hub channel is configured yet. */
+export async function tryResyncHub(client, guildId) {
+  try {
+    const { resyncHub } = await import('./hubEmbed.js');
+    await resyncHub(client, guildId);
+  } catch {
+    // no hub configured, or a transient error — not worth failing the calling command over
+  }
+}

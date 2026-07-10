@@ -5,6 +5,9 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { canRunCommand } from './util/permissions.js';
 import { registerRoleCacheSync } from './util/roleCacheSync.js';
+import { startInternalServer } from './util/internalServer.js';
+import { resyncHub } from './util/hubEmbed.js';
+import { query } from './db/pool.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -35,6 +38,7 @@ client.on('interactionCreate', async (interaction) => {
   if (
     interaction.commandName !== 'permissions' &&
     interaction.commandName !== 'setchannel' &&
+    interaction.commandName !== 'sethub' &&
     !PUBLIC_COMMANDS.has(interaction.commandName)
   ) {
     const allowed = await canRunCommand(interaction, interaction.commandName);
@@ -60,5 +64,22 @@ client.on('interactionCreate', async (interaction) => {
 });
 
 registerRoleCacheSync(client);
+
+client.once('ready', () => {
+  startInternalServer(client);
+
+  // Auto-refresh every guild's hub channel every 15 minutes, for anyone who hasn't
+  // just logged a fight (which already triggers an immediate refresh — see logfight.js).
+  setInterval(async () => {
+    const { rows } = await query('SELECT guild_id FROM guild_settings WHERE hub_channel_id IS NOT NULL');
+    for (const row of rows) {
+      try {
+        await resyncHub(client, row.guild_id);
+      } catch (err) {
+        console.error(`Hub refresh failed for guild ${row.guild_id}:`, err.message);
+      }
+    }
+  }, 15 * 60 * 1000);
+});
 
 client.login(process.env.DISCORD_TOKEN);

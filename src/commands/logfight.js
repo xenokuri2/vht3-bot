@@ -1,7 +1,7 @@
 import { SlashCommandBuilder } from 'discord.js';
 import { query } from '../db/pool.js';
 import { parseScore, calculatePoints } from '../util/points.js';
-import { resyncPlayerEmbed } from '../util/playerEmbed.js';
+import { resyncPlayerEmbed, tryResyncHub } from '../util/playerEmbed.js';
 
 export const data = new SlashCommandBuilder()
   .setName('logfight')
@@ -17,7 +17,11 @@ export async function execute(interaction) {
 
   const player = await query('SELECT discord_id FROM players WHERE discord_id = $1', [user.id]);
   if (player.rows.length === 0) {
-    return interaction.reply({ content: `${user} isn't in the system. Use \`/addplayer\` first.`, ephemeral: true });
+    return interaction.reply({
+      content: `${user.tag} isn't in the system. Use \`/addplayer\` first.`,
+      ephemeral: true,
+      allowedMentions: { parse: [] }
+    });
   }
 
   let testeeRounds, vht3Rounds, points;
@@ -30,15 +34,20 @@ export async function execute(interaction) {
 
   await interaction.deferReply();
 
-  await query(
+  const { rows } = await query(
     `INSERT INTO fights (vht3_discord_id, guild_id, message_link, testee_rounds, vht3_rounds, points, logged_by)
-     VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+     VALUES ($1, $2, $3, $4, $5, $6, $7)
+     RETURNING fight_id`,
     [user.id, interaction.guild.id, messageLink, testeeRounds, vht3Rounds, points, interaction.user.id]
   );
 
   await resyncPlayerEmbed(interaction.client, user.id);
+  await tryResyncHub(interaction.client, interaction.guild.id);
 
-  await interaction.editReply(
-    `Logged fight for ${user}: **${testeeRounds}-${vht3Rounds}** → **${points} point${points === 1 ? '' : 's'}**`
-  );
+  await interaction.editReply({
+    content:
+      `Logged fight for **${user.tag}**: **${testeeRounds}-${vht3Rounds}** → **${points} point${points === 1 ? '' : 's'}**\n` +
+      `Fight ID (for \`/editfight\`/\`/removefight\`): \`${rows[0].fight_id}\``,
+    allowedMentions: { parse: [] }
+  });
 }
